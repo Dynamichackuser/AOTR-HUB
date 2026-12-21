@@ -1,6 +1,8 @@
 
--- RAVIX | VERSION 0.3
--- Mobile UI Framework
+--[[
+    RAVIX V0.4
+    Mobile UI Framework
+]]
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -21,12 +23,6 @@ local C = {
     muted = Color3.fromRGB(145,145,155)
 }
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "Ravix"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.Parent = pg
-
 local function make(class, props, parent)
     local obj = Instance.new(class)
     for k,v in pairs(props) do
@@ -36,7 +32,16 @@ local function make(class, props, parent)
     return obj
 end
 
-local main = make("Frame", {
+-- Screen GUI
+local gui = make("ScreenGui",{
+    Name = "Ravix",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = false,
+    DisplayOrder = 10
+},pg)
+
+-- Main window
+local main = make("Frame",{
     Name = "Main",
     Size = UDim2.fromOffset(540,350),
     Position = UDim2.new(.5,-270,.5,-175),
@@ -45,7 +50,10 @@ local main = make("Frame", {
 },gui)
 
 make("UICorner",{CornerRadius=UDim.new(0,12)},main)
-make("UIStroke",{Color=Color3.fromRGB(55,55,65)},main)
+make("UIStroke",{
+    Color=Color3.fromRGB(55,55,65),
+    Thickness=1
+},main)
 
 -- Header
 local header = make("Frame",{
@@ -53,6 +61,8 @@ local header = make("Frame",{
     BackgroundColor3=C.panel,
     BorderSizePixel=0
 },main)
+
+make("UICorner",{CornerRadius=UDim.new(0,12)},header)
 
 make("TextLabel",{
     Size=UDim2.new(0,180,1,0),
@@ -66,12 +76,12 @@ make("TextLabel",{
 },header)
 
 local minimize = make("TextButton",{
-    Size=UDim2.fromOffset(32,32),
-    Position=UDim2.new(1,-82,0,10),
+    Size=UDim2.fromOffset(28,28),
+    Position=UDim2.new(1,-78,0,12),
     BackgroundColor3=C.card,
     Text="—",
     TextColor3=C.white,
-    TextSize=20,
+    TextSize=18,
     Font=Enum.Font.GothamBold,
     BorderSizePixel=0
 },header)
@@ -87,9 +97,8 @@ local close = make("TextButton",{
     BorderSizePixel=0
 },header)
 
-for _,b in ipairs({minimize,close}) do
-    make("UICorner",{CornerRadius=UDim.new(0,8)},b)
-end
+make("UICorner",{CornerRadius=UDim.new(0,8)},minimize)
+make("UICorner",{CornerRadius=UDim.new(0,8)},close)
 
 -- Sidebar
 local sidebar = make("Frame",{
@@ -101,7 +110,7 @@ local sidebar = make("Frame",{
 
 make("UICorner",{CornerRadius=UDim.new(0,9)},sidebar)
 
-local navLayout = make("UIListLayout",{
+make("UIListLayout",{
     Padding=UDim.new(0,7),
     SortOrder=Enum.SortOrder.LayoutOrder
 },sidebar)
@@ -163,7 +172,7 @@ local function clearBody()
     end
 end
 
-local function label(text, size, color)
+local function label(text,size,color)
     return make("TextLabel",{
         Size=UDim2.new(1,-8,0,30),
         BackgroundTransparency=1,
@@ -175,9 +184,10 @@ local function label(text, size, color)
     },body)
 end
 
+-- UI toggle system
 local states = {}
 
-local function toggle(name, description)
+local function toggle(name,description)
     local card = make("Frame",{
         Size=UDim2.new(1,-8,0,66),
         BackgroundColor3=C.card,
@@ -232,12 +242,13 @@ local function toggle(name, description)
     end)
 end
 
+-- Pages
 local function homePage()
     clearBody()
     label("Welcome to RAVIX",18)
     label("Your AOTR interface framework.",12,C.muted)
     label("Framework status: READY",13,C.green)
-    label("Version: 0.3",12,C.muted)
+    label("Version: 0.4",12,C.muted)
 end
 
 local function farmPage()
@@ -259,7 +270,7 @@ local function settingsPage()
     clearBody()
     label("INTERFACE SETTINGS",15)
     label("Theme: Dark Red / Black",12,C.muted)
-    label("Build: RAVIX 0.3",12,C.muted)
+    label("Build: RAVIX 0.4",12,C.muted)
     label("Mobile layout: Enabled",12,C.green)
 end
 
@@ -302,10 +313,10 @@ for i,name in ipairs({"Home","Farm","Quests","Settings"}) do
     end)
 end
 
--- Minimize / restore
+-- Floating restore icon
 local mini = make("TextButton",{
-    Size=UDim2.fromOffset(52,52),
-    Position=UDim2.new(1,-70,1,-75),
+    Size=UDim2.fromOffset(44,44),
+    Position=UDim2.new(1,-60,0.75,0),
     BackgroundColor3=C.red,
     Text="R",
     TextColor3=C.white,
@@ -317,21 +328,68 @@ local mini = make("TextButton",{
 
 make("UICorner",{CornerRadius=UDim.new(1,0)},mini)
 
+-- Minimize
 minimize.MouseButton1Click:Connect(function()
     main.Visible = false
     mini.Visible = true
 end)
 
-mini.MouseButton1Click:Connect(function()
-    main.Visible = true
-    mini.Visible = false
-end)
-
+-- Close
 close.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
 
--- Drag support
+-- Floating icon drag and restore
+local miniDragging = false
+local miniMoved = false
+local miniStart
+local miniPosition
+
+mini.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        miniDragging = true
+        miniMoved = false
+        miniStart = input.Position
+        miniPosition = mini.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if miniDragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position-miniStart
+
+        if delta.Magnitude > 8 then
+            miniMoved = true
+        end
+
+        mini.Position = UDim2.new(
+            miniPosition.X.Scale,
+            miniPosition.X.Offset+delta.X,
+            miniPosition.Y.Scale,
+            miniPosition.Y.Offset+delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if miniDragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1
+    ) then
+        miniDragging = false
+
+        if not miniMoved then
+            main.Visible = true
+            mini.Visible = false
+        end
+    end
+end)
+
+-- Main window dragging
 local dragging = false
 local dragStart
 local startPos
@@ -351,6 +409,7 @@ UIS.InputChanged:Connect(function(input)
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
         local delta = input.Position-dragStart
+
         main.Position = UDim2.new(
             startPos.X.Scale,startPos.X.Offset+delta.X,
             startPos.Y.Scale,startPos.Y.Offset+delta.Y
@@ -366,4 +425,5 @@ UIS.InputEnded:Connect(function(input)
 end)
 
 showPage("Home")
-print("[RAVIX] Version 0.3 loaded")
+
+print("[RAVIX] Version 0.4 loaded")
