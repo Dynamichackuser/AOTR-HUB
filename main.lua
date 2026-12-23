@@ -2,7 +2,6 @@
     RAVIX V1.0.0
     Fluent UI Edition
     AOTR read-only companion
-    Original Lua source: MahmutHub
 ]]
 
 -- Load pinned Fluent UI 1.1.0
@@ -10,7 +9,7 @@ local FluentURL =
 	"https://github.com/dawid-scripts/Fluent/releases/download/1.1.0/main.lua"
 
 local success, Fluent = pcall(function()
-	return loadstring(game:HttpGet(FluentURL))()
+	return loadstring(game:HttpGet(FluentURL, true))()
 end)
 
 if not success or not Fluent then
@@ -23,20 +22,23 @@ local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Remove previous RAVIX custom UI
-local oldUI = playerGui:FindFirstChild("Ravix")
-if oldUI then
-	oldUI:Destroy()
+-- Remove previous RAVIX custom UI and mobile toggle button
+for _, name in ipairs({ "Ravix", "RAVIX_MobileToggle" }) do
+	local old = playerGui:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
 end
 
--- Remove previous Fluent instance, if present
+-- Safe cleanup of previous Fluent window/instance
 if getgenv then
 	if getgenv().RAVIX_Window then
 		pcall(function()
 			getgenv().RAVIX_Window:Destroy()
 		end)
 		getgenv().RAVIX_Window = nil
-	elseif getgenv().RAVIX_Fluent then
+	end
+	if getgenv().RAVIX_Fluent then
 		pcall(function()
 			getgenv().RAVIX_Fluent:Destroy()
 		end)
@@ -60,6 +62,45 @@ if getgenv then
 	getgenv().RAVIX_Fluent = Fluent
 end
 
+-- Compact draggable mobile toggle button ("R")
+local toggleGui = Instance.new("ScreenGui")
+toggleGui.Name = "RAVIX_MobileToggle"
+toggleGui.ResetOnSpawn = false
+toggleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+toggleGui.Parent = playerGui
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "LogoButton"
+toggleBtn.Size = UDim2.fromOffset(42, 42)
+toggleBtn.Position = UDim2.new(0, 14, 0.5, -21)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Text = "R"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 20
+toggleBtn.AutoButtonColor = true
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+toggleBtn.Parent = toggleGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(1, 0)
+corner.Parent = toggleBtn
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(90, 90, 105)
+stroke.Thickness = 1.5
+stroke.Parent = toggleBtn
+
+toggleBtn.MouseButton1Click:Connect(function()
+	if Window and Window.Minimize then
+		pcall(function()
+			Window:Minimize()
+		end)
+	end
+end)
+
 local Tabs = {
 	Home = Window:AddTab({
 		Title = "Home",
@@ -69,9 +110,9 @@ local Tabs = {
 		Title = "Farm",
 		Icon = "layers",
 	}),
-	Quests = Window:AddTab({
-		Title = "Quests",
-		Icon = "scroll",
+	PlayerStats = Window:AddTab({
+		Title = "Player Stats",
+		Icon = "bar-chart-2",
 	}),
 	Settings = Window:AddTab({
 		Title = "Settings",
@@ -88,32 +129,23 @@ local STAT_PATHS = {
 
 local function findPath(root, path)
 	local current = root
-
 	for segment in string.gmatch(path, "[^%.]+") do
 		if not current then
 			return nil
 		end
-
 		current = current:FindFirstChild(segment)
 	end
-
 	return current
 end
 
 local function readStat(path)
 	local item = findPath(playerGui, path)
-
-	if item and (
-		item:IsA("TextLabel")
-		or item:IsA("TextButton")
-	) then
+	if item and (item:IsA("TextLabel") or item:IsA("TextButton")) then
 		local value = tostring(item.Text or "")
-
 		if value ~= "" then
 			return value
 		end
 	end
-
 	return "Not visible"
 end
 
@@ -125,30 +157,18 @@ local function getStats()
 	}
 end
 
-local LiveStatsEnabled = true
-local HomeCurrenciesDisplay
+local StatsDisplay
 
-local function formatHomeBalances(stats)
+local function formatStats(stats)
 	return "Gold: " .. stats.Gold .. "\nGems: " .. stats.Gems .. "\nLevel: " .. stats.Level
 end
 
 local function showStats(notifyUser)
-	if not LiveStatsEnabled then
-		if notifyUser then
-			Fluent:Notify({
-				Title = "RAVIX",
-				Content = "Live stats are disabled in Settings.",
-				Duration = 4,
-			})
-		end
-		return
-	end
-
 	local stats = getStats()
-	local homeText = formatHomeBalances(stats)
+	local formatted = formatStats(stats)
 
-	if HomeCurrenciesDisplay then
-		HomeCurrenciesDisplay:SetDesc(homeText)
+	if StatsDisplay then
+		StatsDisplay:SetDesc(formatted)
 	end
 
 	if notifyUser then
@@ -171,19 +191,6 @@ Tabs.Home:AddParagraph({
 		"Read-only player information.",
 })
 
-HomeCurrenciesDisplay = Tabs.Home:AddParagraph({
-	Title = "Balances & Level",
-	Content = "Gold: Not checked\nGems: Not checked\nLevel: Not checked",
-})
-
-Tabs.Home:AddButton({
-	Title = "Refresh Player Stats",
-	Description = "Read current Level, Gold and Gems",
-	Callback = function()
-		showStats(true)
-	end,
-})
-
 Tabs.Home:AddParagraph({
 	Title = "Build Information",
 	Content = "RAVIX V1.0.0 | Fluent UI Edition",
@@ -197,35 +204,24 @@ Tabs.Farm:AddParagraph({
 		"interface tools.\n\nNo gameplay automation is included.",
 })
 
--- QUESTS
-Tabs.Quests:AddParagraph({
-	Title = "Quest Workspace",
-	Content =
-		"Quest information workspace.\n\n" ..
-		"No quest actions or gameplay inputs are triggered.",
+-- PLAYER STATS
+StatsDisplay = Tabs.PlayerStats:AddParagraph({
+	Title = "Balances & Level",
+	Content = "Gold: Not checked\nGems: Not checked\nLevel: Not checked",
+})
+
+Tabs.PlayerStats:AddButton({
+	Title = "Refresh Player Stats",
+	Description = "Read current Level, Gold and Gems",
+	Callback = function()
+		showStats(true)
+	end,
 })
 
 -- SETTINGS
 Tabs.Settings:AddParagraph({
 	Title = "RAVIX Settings",
 	Content = "Configure the companion interface.",
-})
-
-Tabs.Settings:AddToggle("LiveStats", {
-	Title = "Live Stats",
-	Description = "Allow player stat readings",
-	Default = true,
-	Callback = function(value)
-		LiveStatsEnabled = value
-	end,
-})
-
-Tabs.Settings:AddButton({
-	Title = "Refresh Stats",
-	Description = "Read Level, Gold and Gems",
-	Callback = function()
-		showStats(true)
-	end,
 })
 
 Tabs.Settings:AddParagraph({
