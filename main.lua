@@ -1,4 +1,4 @@
---[[ RAVIX V0.7 Mobile Optimized UI Framework + Live Player Stats Read-only stats: Level, Gold, Gems ]]
+--[[ RAVIX V0.8 Mobile Optimized UI Framework + Live Player Stats Read-only stats: Level, Gold, Gems ]]
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -11,13 +11,14 @@ local old = pg:FindFirstChild("Ravix")
 if old then old:Destroy() end
 
 local C = {
-    bg = Color3.fromRGB(15,15,19),
-    panel = Color3.fromRGB(24,24,30),
-    card = Color3.fromRGB(34,34,42),
-    red = Color3.fromRGB(180,30,44),
-    green = Color3.fromRGB(50,170,100),
-    white = Color3.fromRGB(245,245,248),
-    muted = Color3.fromRGB(145,145,155)
+    bg = Color3.fromRGB(12,13,18),
+    panel = Color3.fromRGB(20,21,29),
+    card = Color3.fromRGB(28,30,40),
+    red = Color3.fromRGB(210,42,60),
+    green = Color3.fromRGB(76,190,130),
+    white = Color3.fromRGB(246,247,250),
+    muted = Color3.fromRGB(150,155,170),
+    line = Color3.fromRGB(54,57,70)
 }
 
 local function make(class, props, parent)
@@ -47,10 +48,11 @@ local main = make("Frame", {
     BorderSizePixel = 0
 }, gui)
 
-make("UICorner", {CornerRadius = UDim.new(0,12)}, main)
-make("UIStroke", {
-    Color = Color3.fromRGB(55,55,65),
-    Thickness = 1
+make("UICorner", {CornerRadius = UDim.new(0,16)}, main)
+make("UIStroke", {Color = C.line, Transparency = 0.12, Thickness = 1.2}, main)
+make("UIGradient", {
+    Color = ColorSequence.new(Color3.fromRGB(18,19,27), Color3.fromRGB(10,11,16)),
+    Rotation = 90
 }, main)
 
 local scale = make("UIScale", {Scale = 1}, main)
@@ -62,7 +64,18 @@ local header = make("Frame", {
     BorderSizePixel = 0
 }, main)
 
-make("UICorner", {CornerRadius = UDim.new(0,12)}, header)
+make("UICorner", {CornerRadius = UDim.new(0,16)}, header)
+make("UIGradient", {
+    Color = ColorSequence.new(Color3.fromRGB(33,34,46), Color3.fromRGB(19,20,28)),
+    Rotation = 0
+}, header)
+make("Frame", {
+    Size = UDim2.new(1,-28,0,2),
+    Position = UDim2.new(0,14,1,-2),
+    BackgroundColor3 = C.red,
+    BackgroundTransparency = 0.12,
+    BorderSizePixel = 0
+}, header)
 
 make("TextLabel", {
     Size = UDim2.new(0,180,1,0),
@@ -108,7 +121,8 @@ local sidebar = make("Frame", {
     BorderSizePixel = 0
 }, main)
 
-make("UICorner", {CornerRadius = UDim.new(0,9)}, sidebar)
+make("UICorner", {CornerRadius = UDim.new(0,12)}, sidebar)
+make("UIStroke", {Color = C.line, Transparency = 0.45, Thickness = 1}, sidebar)
 make("UIListLayout", {
     Padding = UDim.new(0,7),
     SortOrder = Enum.SortOrder.LayoutOrder
@@ -206,7 +220,14 @@ local function createStatCard(name)
         BackgroundColor3 = C.card,
         BorderSizePixel = 0
     }, body)
-    make("UICorner", {CornerRadius = UDim.new(0,8)}, card)
+    make("UICorner", {CornerRadius = UDim.new(0,11)}, card)
+    make("UIStroke", {Color = C.line, Transparency = 0.35, Thickness = 1}, card)
+    make("Frame", {
+        Size = UDim2.new(0,3,1,-18),
+        Position = UDim2.fromOffset(0,9),
+        BackgroundColor3 = C.red,
+        BorderSizePixel = 0
+    }, card)
 
     make("TextLabel", {
         Position = UDim2.fromOffset(12,0),
@@ -398,52 +419,37 @@ make("UIStroke", {Color = C.red, Thickness = 1.5}, mini)
 
 -- Keep UI inside the usable viewport. Main uses a centered anchor so
 -- UIScale changes cannot push its top-left corner off-screen.
-local function clampPosition(object, centered)
+local function safeBounds()
     local camera = workspace.CurrentCamera
-    if not camera then return end
-
+    if not camera then return nil end
     local viewport = camera.ViewportSize
-    local insetTopLeft, insetBottomRight = GuiService:GetGuiInset()
-    local width = object.AbsoluteSize.X
-    local height = object.AbsoluteSize.Y
-
-    local minX = 8 + (centered and width/2 or 0)
-    local minY = insetTopLeft.Y + 8 + (centered and height/2 or 0)
-    local maxX = math.max(minX, viewport.X - insetBottomRight.X - 8 - (centered and width/2 or 0))
-    local maxY = math.max(minY, viewport.Y - 8 - (centered and height/2 or 0))
-
-    local p = object.Position
-    local x = p.X.Scale*viewport.X+p.X.Offset
-    local y = p.Y.Scale*viewport.Y+p.Y.Offset
-
-    x = math.clamp(x,minX,maxX)
-    y = math.clamp(y,minY,maxY)
-
-    if centered then
-        object.Position = UDim2.new(0.5, x - viewport.X/2, 0, y)
-    else
-        object.Position = UDim2.fromOffset(x,y)
-    end
+    local insetTL, insetBR = GuiService:GetGuiInset()
+    local left = math.max(8, insetTL.X + 8)
+    local top = math.max(8, insetTL.Y + 8)
+    local right = math.max(left + 1, viewport.X - insetBR.X - 8)
+    local bottom = math.max(top + 1, viewport.Y - insetBR.Y - 8)
+    return left, top, right, bottom
 end
 
--- Responsive scale uses the actual camera viewport and safe-area inset.
+local function clampPosition(object)
+    local left, top, right, bottom = safeBounds()
+    if not left then return end
+    local size = object.AbsoluteSize
+    local pos = object.AbsolutePosition
+    object.Position = UDim2.fromOffset(
+        math.clamp(pos.X, left, math.max(left, right - size.X)),
+        math.clamp(pos.Y, top, math.max(top, bottom - size.Y))
+    )
+end
+
 local function updateLayout()
-    local camera = workspace.CurrentCamera
-    if not camera then return end
-
-    local viewport = camera.ViewportSize
-    local insetTopLeft, insetBottomRight = GuiService:GetGuiInset()
-    local usableWidth = math.max(200, viewport.X - insetBottomRight.X - 24)
-    local usableHeight = math.max(180, viewport.Y - insetTopLeft.Y - 24)
-
-    scale.Scale = math.min(1, usableWidth/540, usableHeight/350)
-
-    if main.Visible then
-        main.Position = UDim2.fromScale(.5,.5)
-        clampPosition(main, true)
-    end
-
-    clampPosition(mini, false)
+    local left, top, right, bottom = safeBounds()
+    if not left then return end
+    local safeWidth, safeHeight = right-left, bottom-top
+    scale.Scale = math.min(1, safeWidth/556, safeHeight/366)
+    main.AnchorPoint = Vector2.new(.5,.5)
+    main.Position = UDim2.fromOffset((left+right)/2, (top+bottom)/2)
+    if mini.Visible then clampPosition(mini) end
 end
 
 -- Minimize and close
@@ -563,4 +569,4 @@ end)
 bindCamera()
 showPage("Home")
 
-print("[RAVIX] V0.7 loaded")
+print("[RAVIX] V0.8 loaded")
