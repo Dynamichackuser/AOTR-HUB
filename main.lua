@@ -1,4 +1,4 @@
---[[ RAVIX V0.9 - UI REBUILD AOTR companion interface | read-only player stats Live values: Level, Gold, Gems This build replaces the previous fixed-size layout with a safe-area-aware, responsive interface. Farm/Quest pages are UI placeholders only; no gameplay automation, remote calls, or protected-gameplay manipulation is performed. ]]
+--[[ RAVIX V0.9.1 - UI REBUILD AOTR companion interface | read-only player stats Live values: Level, Gold, Gems This build replaces the previous fixed-size layout with a safe-area-aware, responsive interface. Farm/Quest pages are UI placeholders only; no gameplay automation, remote calls, or protected-gameplay manipulation is performed. ]]
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -104,6 +104,15 @@ local header = create("Frame", {
     BorderSizePixel = 0,
 }, main)
 
+-- Dedicated drag zone leaves the minimize and close controls untouched.
+local dragHandle = create("Frame", {
+    Name = "DragHandle",
+    Position = UDim2.fromOffset(0, 0),
+    Size = UDim2.new(1, -96, 1, 0),
+    BackgroundTransparency = 1,
+    Active = true,
+}, header)
+
 local brandMark = create("Frame", {
     Position = UDim2.fromOffset(18, 13),
     Size = UDim2.fromOffset(36, 36),
@@ -199,7 +208,7 @@ local sideFoot = create("Frame", {
     BorderSizePixel = 0,
 }, sidebar)
 corner(sideFoot, 10)
-local sideFootText = text(sideFoot, "V0.9 • STABLE UI", 9, COLORS.muted, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+local sideFootText = text(sideFoot, "V0.9.1 • RESPONSIVE UI", 9, COLORS.muted, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
 sideFootText.Size = UDim2.fromScale(1, 1)
 
 local content = create("Frame", {
@@ -426,7 +435,7 @@ local function makeSettings()
         -- Compact mode changes the main window's preferred size; responsive sizing still clamps it.
         applyLayout()
     end)
-    addInfoCard("BUILD INFORMATION", "RAVIX V0.9 • Responsive UI rebuild", COLORS.green)
+    addInfoCard("BUILD INFORMATION", "RAVIX V0.9.1 • Responsive UI rebuild", COLORS.green)
 end
 
 pages.Home = makeHome
@@ -512,8 +521,7 @@ applyLayout = function()
     local preferredHeight = compactMode and 430 or 500
     local targetWidth = math.min(preferredWidth, usableWidth)
     local targetHeight = math.min(preferredHeight, usableHeight)
-    local factor = math.min(1, usableWidth / preferredWidth, usableHeight / preferredHeight)
-
+    
     -- Avoid microscopic scaling: use viewport-sized dimensions instead of repeatedly scaling a fixed frame.
     mainScale.Scale = 1
     main.Size = UDim2.fromOffset(math.max(300, targetWidth), math.max(260, targetHeight))
@@ -558,10 +566,4 @@ applyLayout = function()
         content.Position = UDim2.fromOffset(188, 14)
         content.Size = UDim2.new(1, -202, 1, -28)
         pageTitle.TextSize = 21
-        pageArea.Position = UDim2.fromOffset(0, 62)
-        pageArea.Size = UDim2.new(1, 0, 1, -62)
-        liveDot.Visible = true
-        liveText.Visible = true
-    end
-
-    -- If the screen is
+ 
