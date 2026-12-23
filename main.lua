@@ -1,10 +1,10 @@
 --[[
-    RAVIX V1.0.0
+    RAVIX V1.0.1
     Fluent UI Edition
     AOTR read-only companion
 ]]
 
--- Load pinned Fluent UI 1.1.0
+local VERSION = "V1.0.1"
 local FluentURL =
 	"https://github.com/dawid-scripts/Fluent/releases/download/1.1.0/main.lua"
 
@@ -17,12 +17,11 @@ if not success or not Fluent then
 	return
 end
 
--- Services
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Remove previous RAVIX custom UI and mobile toggle button
+-- Cleanup previous custom GUIs
 for _, name in ipairs({ "Ravix", "RAVIX_MobileToggle" }) do
 	local old = playerGui:FindFirstChild(name)
 	if old then
@@ -30,26 +29,21 @@ for _, name in ipairs({ "Ravix", "RAVIX_MobileToggle" }) do
 	end
 end
 
--- Safe cleanup of previous Fluent window/instance
+-- Cleanup previous Fluent state safely
 if getgenv then
-	if getgenv().RAVIX_Window then
-		pcall(function()
-			getgenv().RAVIX_Window:Destroy()
-		end)
-		getgenv().RAVIX_Window = nil
-	end
-	if getgenv().RAVIX_Fluent then
-		pcall(function()
-			getgenv().RAVIX_Fluent:Destroy()
-		end)
-		getgenv().RAVIX_Fluent = nil
+	for _, key in ipairs({ "RAVIX_Window", "RAVIX_Fluent" }) do
+		if getgenv()[key] then
+			pcall(function()
+				getgenv()[key]:Destroy()
+			end)
+			getgenv()[key] = nil
+		end
 	end
 end
 
--- Window
 local Window = Fluent:CreateWindow({
 	Title = "RAVIX",
-	SubTitle = "AOTR Companion | V1.0.0",
+	SubTitle = "AOTR Companion | " .. VERSION,
 	TabWidth = 140,
 	Size = UDim2.fromOffset(540, 430),
 	Acrylic = false,
@@ -62,7 +56,7 @@ if getgenv then
 	getgenv().RAVIX_Fluent = Fluent
 end
 
--- Compact draggable mobile toggle button ("R")
+-- Compact draggable mobile toggle ("R")
 local toggleGui = Instance.new("ScreenGui")
 toggleGui.Name = "RAVIX_MobileToggle"
 toggleGui.ResetOnSpawn = false
@@ -71,8 +65,8 @@ toggleGui.Parent = playerGui
 
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "LogoButton"
-toggleBtn.Size = UDim2.fromOffset(42, 42)
-toggleBtn.Position = UDim2.new(0, 14, 0.5, -21)
+toggleBtn.Size = UDim2.fromOffset(44, 44)
+toggleBtn.Position = UDim2.new(0, 14, 0.5, -22)
 toggleBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
 toggleBtn.BorderSizePixel = 0
 toggleBtn.Text = "R"
@@ -102,25 +96,12 @@ toggleBtn.MouseButton1Click:Connect(function()
 end)
 
 local Tabs = {
-	Home = Window:AddTab({
-		Title = "Home",
-		Icon = "home",
-	}),
-	Farm = Window:AddTab({
-		Title = "Farm",
-		Icon = "layers",
-	}),
-	PlayerStats = Window:AddTab({
-		Title = "Player Stats",
-		Icon = "bar-chart-2",
-	}),
-	Settings = Window:AddTab({
-		Title = "Settings",
-		Icon = "settings",
-	}),
+	Home = Window:AddTab({ Title = "Home", Icon = "home" }),
+	Farm = Window:AddTab({ Title = "Farm", Icon = "layers" }),
+	PlayerStats = Window:AddTab({ Title = "Player Stats", Icon = "bar-chart-2" }),
+	Settings = Window:AddTab({ Title = "Settings", Icon = "settings" }),
 }
 
--- Read-only stat paths confirmed from the working V0.9.1 build
 local STAT_PATHS = {
 	Level = "Interface.Gear_Up.HUD.Level.Title",
 	Gold = "Interface.Topbar.Main.Currencies.Gold.Amount",
@@ -165,12 +146,9 @@ end
 
 local function showStats(notifyUser)
 	local stats = getStats()
-	local formatted = formatStats(stats)
-
 	if StatsDisplay then
-		StatsDisplay:SetDesc(formatted)
+		StatsDisplay:SetDesc(formatStats(stats))
 	end
-
 	if notifyUser then
 		Fluent:Notify({
 			Title = "RAVIX | Player Stats",
@@ -183,28 +161,21 @@ local function showStats(notifyUser)
 	end
 end
 
--- HOME
 Tabs.Home:AddParagraph({
 	Title = "Welcome to RAVIX",
-	Content =
-		"AOTR companion interface.\n" ..
-		"Read-only player information.",
+	Content = "AOTR companion interface.\nRead-only player information.",
 })
 
 Tabs.Home:AddParagraph({
 	Title = "Build Information",
-	Content = "RAVIX V1.0.0 | Fluent UI Edition",
+	Content = "RAVIX " .. VERSION .. " | Fluent UI Edition",
 })
 
--- FARM
 Tabs.Farm:AddParagraph({
 	Title = "Farm Workspace",
-	Content =
-		"This section is reserved for future permitted " ..
-		"interface tools.\n\nNo gameplay automation is included.",
+	Content = "This section is reserved for future permitted interface tools.\n\nNo gameplay automation is included.",
 })
 
--- PLAYER STATS
 StatsDisplay = Tabs.PlayerStats:AddParagraph({
 	Title = "Balances & Level",
 	Content = "Gold: Not checked\nGems: Not checked\nLevel: Not checked",
@@ -218,7 +189,6 @@ Tabs.PlayerStats:AddButton({
 	end,
 })
 
--- SETTINGS
 Tabs.Settings:AddParagraph({
 	Title = "RAVIX Settings",
 	Content = "Configure the companion interface.",
@@ -227,19 +197,18 @@ Tabs.Settings:AddParagraph({
 Tabs.Settings:AddParagraph({
 	Title = "About",
 	Content =
-		"RAVIX V1.0.0\n" ..
-		"Interface: Fluent UI 1.1.0\n" ..
-		"Game: Attack on Titan Revolution",
+		"RAVIX " .. VERSION ..
+		"\nInterface: Fluent UI 1.1.0" ..
+		"\nGame: Attack on Titan Revolution",
 })
 
--- Select Home
 Window:SelectTab(1)
 showStats(false)
 
 Fluent:Notify({
 	Title = "RAVIX",
-	Content = "RAVIX V1.0.0 loaded successfully.",
+	Content = "RAVIX " .. VERSION .. " loaded successfully.",
 	Duration = 5,
 })
 
-print("[RAVIX] V1.0.0 Fluent UI loaded")
+print("[RAVIX] " .. VERSION .. " Fluent UI loaded")
