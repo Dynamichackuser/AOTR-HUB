@@ -1,200 +1,289 @@
---[[ RAVIX V0.8 Mobile Optimized UI Framework + Live Player Stats Read-only stats: Level, Gold, Gems ]]
+--[[ RAVIX V0.9 - UI REBUILD AOTR companion interface | read-only player stats Live values: Level, Gold, Gems This build replaces the previous fixed-size layout with a safe-area-aware, responsive interface. Farm/Quest pages are UI placeholders only; no gameplay automation, remote calls, or protected-gameplay manipulation is performed. ]]
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local pg = player:WaitForChild("PlayerGui")
+local playerGui = player:WaitForChild("PlayerGui")
 
-local old = pg:FindFirstChild("Ravix")
-if old then old:Destroy() end
+local previous = playerGui:FindFirstChild("Ravix")
+if previous then previous:Destroy() end
 
-local C = {
-    bg = Color3.fromRGB(12,13,18),
-    panel = Color3.fromRGB(20,21,29),
-    card = Color3.fromRGB(28,30,40),
-    red = Color3.fromRGB(210,42,60),
-    green = Color3.fromRGB(76,190,130),
-    white = Color3.fromRGB(246,247,250),
-    muted = Color3.fromRGB(150,155,170),
-    line = Color3.fromRGB(54,57,70)
+local COLORS = {
+    base = Color3.fromRGB(10, 11, 16),
+    surface = Color3.fromRGB(17, 19, 27),
+    raised = Color3.fromRGB(24, 27, 37),
+    raised2 = Color3.fromRGB(31, 35, 47),
+    stroke = Color3.fromRGB(53, 59, 74),
+    red = Color3.fromRGB(204, 39, 59),
+    redDark = Color3.fromRGB(120, 25, 40),
+    white = Color3.fromRGB(245, 247, 251),
+    muted = Color3.fromRGB(151, 159, 176),
+    green = Color3.fromRGB(81, 194, 137),
+    amber = Color3.fromRGB(231, 177, 83),
 }
 
-local function make(class, props, parent)
-    local obj = Instance.new(class)
-    for k,v in pairs(props) do
-        obj[k] = v
-    end
-    obj.Parent = parent
-    return obj
+local function create(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties) do object[key] = value end
+    object.Parent = parent
+    return object
 end
 
--- Screen GUI
-local gui = make("ScreenGui", {
+local function corner(parent, radius)
+    return create("UICorner", {CornerRadius = UDim.new(0, radius)}, parent)
+end
+
+local function stroke(parent, color, transparency, thickness)
+    return create("UIStroke", {
+        Color = color or COLORS.stroke,
+        Transparency = transparency or 0,
+        Thickness = thickness or 1,
+    }, parent)
+end
+
+local function text(parent, value, size, color, font, xAlign)
+    return create("TextLabel", {
+        BackgroundTransparency = 1,
+        Text = value,
+        TextColor3 = color or COLORS.white,
+        Font = font or Enum.Font.Gotham,
+        TextSize = size or 14,
+        TextXAlignment = xAlign or Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextWrapped = false,
+    }, parent)
+end
+
+local gui = create("ScreenGui", {
     Name = "Ravix",
     ResetOnSpawn = false,
-    IgnoreGuiInset = false,
-    DisplayOrder = 10
-}, pg)
+    IgnoreGuiInset = true,
+    DisplayOrder = 40,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
 
--- Main window
-local main = make("Frame", {
-    Name = "Main",
-    Size = UDim2.fromOffset(540,350),
-    AnchorPoint = Vector2.new(.5,.5),
-    Position = UDim2.fromScale(.5,.5),
-    BackgroundColor3 = C.bg,
-    BorderSizePixel = 0
+-- Root layer fills the full viewport. Insets are applied exactly once below.
+local root = create("Frame", {
+    Name = "Root",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
 }, gui)
 
-make("UICorner", {CornerRadius = UDim.new(0,16)}, main)
-make("UIStroke", {Color = C.line, Transparency = 0.12, Thickness = 1.2}, main)
-make("UIGradient", {
-    Color = ColorSequence.new(Color3.fromRGB(18,19,27), Color3.fromRGB(10,11,16)),
-    Rotation = 90
+local main = create("Frame", {
+    Name = "Main",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(760, 500),
+    BackgroundColor3 = COLORS.base,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, root)
+corner(main, 18)
+stroke(main, COLORS.stroke, 0.08, 1.2)
+
+local mainScale = create("UIScale", {Scale = 1}, main)
+
+-- Thin red top accent gives the window a clear identity without crowding it.
+local topAccent = create("Frame", {
+    Name = "TopAccent",
+    Size = UDim2.new(1, 0, 0, 3),
+    BackgroundColor3 = COLORS.red,
+    BorderSizePixel = 0,
+    ZIndex = 5,
 }, main)
 
-local scale = make("UIScale", {Scale = 1}, main)
-
--- Header
-local header = make("Frame", {
-    Size = UDim2.new(1,0,0,52),
-    BackgroundColor3 = C.panel,
-    BorderSizePixel = 0
+-- Header / drag handle (buttons are separate siblings, never part of drag target).
+local header = create("Frame", {
+    Name = "Header",
+    Position = UDim2.fromOffset(0, 3),
+    Size = UDim2.new(1, 0, 0, 62),
+    BackgroundColor3 = COLORS.surface,
+    BorderSizePixel = 0,
 }, main)
 
-make("UICorner", {CornerRadius = UDim.new(0,16)}, header)
-make("UIGradient", {
-    Color = ColorSequence.new(Color3.fromRGB(33,34,46), Color3.fromRGB(19,20,28)),
-    Rotation = 0
+local brandMark = create("Frame", {
+    Position = UDim2.fromOffset(18, 13),
+    Size = UDim2.fromOffset(36, 36),
+    BackgroundColor3 = COLORS.red,
+    BorderSizePixel = 0,
 }, header)
-make("Frame", {
-    Size = UDim2.new(1,-28,0,2),
-    Position = UDim2.new(0,14,1,-2),
-    BackgroundColor3 = C.red,
-    BackgroundTransparency = 0.12,
-    BorderSizePixel = 0
-}, header)
+corner(brandMark, 11)
+local brandLetter = text(brandMark, "R", 22, COLORS.white, Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
+brandLetter.Size = UDim2.fromScale(1, 1)
 
-make("TextLabel", {
-    Size = UDim2.new(0,180,1,0),
-    Position = UDim2.fromOffset(18,0),
-    BackgroundTransparency = 1,
-    Text = "RAVIX",
-    TextColor3 = C.white,
+local brand = text(header, "RAVIX", 19, COLORS.white, Enum.Font.GothamBold)
+brand.Position = UDim2.fromOffset(65, 8)
+brand.Size = UDim2.new(0, 150, 0, 25)
+local subBrand = text(header, "AOTR COMPANION", 9, COLORS.muted, Enum.Font.GothamSemibold)
+subBrand.Position = UDim2.fromOffset(66, 33)
+subBrand.Size = UDim2.new(0, 160, 0, 16)
+
+local liveDot = create("Frame", {
+    Position = UDim2.new(1, -164, 0, 24),
+    Size = UDim2.fromOffset(7, 7),
+    BackgroundColor3 = COLORS.green,
+    BorderSizePixel = 0,
+}, header)
+corner(liveDot, 10)
+local liveText = text(header, "LOCAL UI ACTIVE", 9, COLORS.muted, Enum.Font.GothamSemibold)
+liveText.Position = UDim2.new(1, -151, 0, 17)
+liveText.Size = UDim2.fromOffset(105, 20)
+
+local minimize = create("TextButton", {
+    Name = "Minimize",
+    Position = UDim2.new(1, -83, 0, 15),
+    Size = UDim2.fromOffset(29, 30),
+    BackgroundColor3 = COLORS.raised2,
+    Text = "–",
+    TextColor3 = COLORS.white,
+    TextSize = 20,
     Font = Enum.Font.GothamBold,
-    TextSize = 21,
-    TextXAlignment = Enum.TextXAlignment.Left
+    BorderSizePixel = 0,
+    AutoButtonColor = true,
 }, header)
+corner(minimize, 8)
 
-local minimize = make("TextButton", {
-    Size = UDim2.fromOffset(28,28),
-    Position = UDim2.new(1,-78,0,12),
-    BackgroundColor3 = C.card,
-    Text = "—",
-    TextColor3 = C.white,
-    TextSize = 18,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, header)
-
-local close = make("TextButton", {
-    Size = UDim2.fromOffset(32,32),
-    Position = UDim2.new(1,-43,0,10),
-    BackgroundColor3 = C.red,
+local close = create("TextButton", {
+    Name = "Close",
+    Position = UDim2.new(1, -45, 0, 15),
+    Size = UDim2.fromOffset(29, 30),
+    BackgroundColor3 = COLORS.red,
     Text = "×",
-    TextColor3 = C.white,
-    TextSize = 22,
+    TextColor3 = COLORS.white,
+    TextSize = 21,
     Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
+    BorderSizePixel = 0,
+    AutoButtonColor = true,
 }, header)
+corner(close, 8)
 
-make("UICorner", {CornerRadius=UDim.new(0,8)}, minimize)
-make("UICorner", {CornerRadius=UDim.new(0,8)}, close)
-
--- Sidebar
-local sidebar = make("Frame", {
-    Position = UDim2.fromOffset(10,62),
-    Size = UDim2.new(0,125,1,-72),
-    BackgroundColor3 = C.panel,
-    BorderSizePixel = 0
-}, main)
-
-make("UICorner", {CornerRadius = UDim.new(0,12)}, sidebar)
-make("UIStroke", {Color = C.line, Transparency = 0.45, Thickness = 1}, sidebar)
-make("UIListLayout", {
-    Padding = UDim.new(0,7),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, sidebar)
-make("UIPadding", {
-    PaddingTop = UDim.new(0,12),
-    PaddingLeft = UDim.new(0,8),
-    PaddingRight = UDim.new(0,8)
-}, sidebar)
-
--- Content
-local content = make("Frame", {
-    Position = UDim2.fromOffset(145,65),
-    Size = UDim2.new(1,-155,1,-75),
-    BackgroundTransparency = 1
-}, main)
-
-local title = make("TextLabel", {
-    Size = UDim2.new(1,0,0,35),
+-- Main content region.
+local body = create("Frame", {
+    Name = "Body",
+    Position = UDim2.fromOffset(0, 65),
+    Size = UDim2.new(1, 0, 1, -65),
     BackgroundTransparency = 1,
-    Text = "HOME",
-    TextColor3 = C.white,
-    Font = Enum.Font.GothamBold,
-    TextSize = 19,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, content)
+}, main)
 
-local body = make("ScrollingFrame", {
-    Position = UDim2.fromOffset(0,42),
-    Size = UDim2.new(1,0,1,-42),
+local sidebar = create("Frame", {
+    Name = "Sidebar",
+    Position = UDim2.fromOffset(14, 14),
+    Size = UDim2.new(0, 158, 1, -28),
+    BackgroundColor3 = COLORS.surface,
+    BorderSizePixel = 0,
+}, body)
+corner(sidebar, 14)
+
+local sideCaption = text(sidebar, "WORKSPACE", 9, COLORS.muted, Enum.Font.GothamBold)
+sideCaption.Position = UDim2.fromOffset(15, 14)
+sideCaption.Size = UDim2.new(1, -30, 0, 20)
+
+local navHolder = create("Frame", {
+    Name = "Navigation",
+    Position = UDim2.fromOffset(9, 43),
+    Size = UDim2.new(1, -18, 0, 184),
+    BackgroundTransparency = 1,
+}, sidebar)
+local navLayout = create("UIListLayout", {
+    Padding = UDim.new(0, 7),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, navHolder)
+
+local sideFoot = create("Frame", {
+    Position = UDim2.new(0, 10, 1, -57),
+    Size = UDim2.new(1, -20, 0, 42),
+    BackgroundColor3 = COLORS.raised,
+    BorderSizePixel = 0,
+}, sidebar)
+corner(sideFoot, 10)
+local sideFootText = text(sideFoot, "V0.9 • STABLE UI", 9, COLORS.muted, Enum.Font.GothamSemibold, Enum.TextXAlignment.Center)
+sideFootText.Size = UDim2.fromScale(1, 1)
+
+local content = create("Frame", {
+    Name = "Content",
+    Position = UDim2.fromOffset(188, 14),
+    Size = UDim2.new(1, -202, 1, -28),
+    BackgroundTransparency = 1,
+}, body)
+
+local pageTitle = text(content, "OVERVIEW", 21, COLORS.white, Enum.Font.GothamBold)
+pageTitle.Position = UDim2.fromOffset(2, 0)
+pageTitle.Size = UDim2.new(1, -4, 0, 30)
+local pageSubtitle = text(content, "Your player information at a glance.", 11, COLORS.muted)
+pageSubtitle.Position = UDim2.fromOffset(3, 31)
+pageSubtitle.Size = UDim2.new(1, -6, 0, 22)
+
+local pageArea = create("ScrollingFrame", {
+    Name = "PageArea",
+    Position = UDim2.fromOffset(0, 62),
+    Size = UDim2.new(1, 0, 1, -62),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
-    ScrollBarImageColor3 = C.red,
-    CanvasSize = UDim2.new(),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
+    ScrollBarImageColor3 = COLORS.red,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
 }, content)
+create("UIPadding", {
+    PaddingTop = UDim.new(0, 2),
+    PaddingBottom = UDim.new(0, 12),
+    PaddingRight = UDim.new(0, 8),
+}, pageArea)
+create("UIListLayout", {
+    Padding = UDim.new(0, 11),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, pageArea)
 
-make("UIListLayout", {
-    Padding = UDim.new(0,9),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, body)
-make("UIPadding", {PaddingBottom = UDim.new(0,8)}, body)
+local applyLayout
+local pages = {}
+local navButtons = {}
+local activePage = "Home"
+local statLabels = {}
+local liveStatsEnabled = true
+local compactMode = false
 
-local function clearBody()
-    for _,v in ipairs(body:GetChildren()) do
-        if not v:IsA("UIListLayout") and not v:IsA("UIPadding") then
-            v:Destroy()
+local function clearPage()
+    for _, child in ipairs(pageArea:GetChildren()) do
+        if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+            child:Destroy()
         end
     end
+    statLabels = {}
 end
 
-local function label(text, size, color)
-    return make("TextLabel", {
-        Size = UDim2.new(1,-8,0,30),
-        BackgroundTransparency = 1,
-        Text = text,
-        TextColor3 = color or C.white,
-        Font = Enum.Font.Gotham,
-        TextSize = size or 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, body)
+local function addInfoCard(titleText, detailText, accentColor)
+    local card = create("Frame", {
+        Size = UDim2.new(1, -5, 0, 72),
+        BackgroundColor3 = COLORS.raised,
+        BorderSizePixel = 0,
+    }, pageArea)
+    corner(card, 12)
+    stroke(card, COLORS.stroke, 0.55, 1)
+    local stripe = create("Frame", {
+        Position = UDim2.fromOffset(0, 13),
+        Size = UDim2.new(0, 3, 1, -26),
+        BackgroundColor3 = accentColor or COLORS.red,
+        BorderSizePixel = 0,
+    }, card)
+    corner(stripe, 3)
+    local heading = text(card, titleText, 13, COLORS.white, Enum.Font.GothamBold)
+    heading.Position = UDim2.fromOffset(15, 10)
+    heading.Size = UDim2.new(1, -28, 0, 23)
+    local detail = text(card, detailText, 10, COLORS.muted, Enum.Font.Gotham)
+    detail.Position = UDim2.fromOffset(15, 36)
+    detail.Size = UDim2.new(1, -28, 0, 22)
+    return card
 end
 
--- Read-only live stats from confirmed AOTR lobby UI paths.
-local statValueLabels = {}
-
-local function findPath(root, path)
-    local current = root
-    for part in string.gmatch(path, "[^%.]+") do
+local function findPath(rootObject, path)
+    local current = rootObject
+    for segment in string.gmatch(path, "[^%.]+") do
         if not current then return nil end
-        current = current:FindFirstChild(part)
+        current = current:FindFirstChild(segment)
     end
     return current
 end
@@ -202,371 +291,277 @@ end
 local STAT_PATHS = {
     Level = "Interface.Gear_Up.HUD.Level.Title",
     Gold = "Interface.Topbar.Main.Currencies.Gold.Amount",
-    Gems = "Interface.Topbar.Main.Currencies.Gems.Amount"
+    Gems = "Interface.Topbar.Main.Currencies.Gems.Amount",
 }
 
 local function readStat(path)
-    local object = findPath(pg, path)
-    if object and (object:IsA("TextLabel") or object:IsA("TextButton")) then
-        local value = tostring(object.Text or "")
+    local item = findPath(playerGui, path)
+    if item and (item:IsA("TextLabel") or item:IsA("TextButton")) then
+        local value = tostring(item.Text or "")
         if value ~= "" then return value end
     end
     return "Not visible"
 end
 
-local function createStatCard(name)
-    local card = make("Frame", {
-        Size = UDim2.new(1,-8,0,54),
-        BackgroundColor3 = C.card,
-        BorderSizePixel = 0
-    }, body)
-    make("UICorner", {CornerRadius = UDim.new(0,11)}, card)
-    make("UIStroke", {Color = C.line, Transparency = 0.35, Thickness = 1}, card)
-    make("Frame", {
-        Size = UDim2.new(0,3,1,-18),
-        Position = UDim2.fromOffset(0,9),
-        BackgroundColor3 = C.red,
-        BorderSizePixel = 0
-    }, card)
-
-    make("TextLabel", {
-        Position = UDim2.fromOffset(12,0),
-        Size = UDim2.new(.42,0,1,0),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = C.muted,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    local valueLabel = make("TextLabel", {
-        Position = UDim2.new(.42,0,0,0),
-        Size = UDim2.new(.58,-12,1,0),
-        BackgroundTransparency = 1,
-        Text = "Reading...",
-        TextColor3 = C.white,
-        Font = Enum.Font.GothamBold,
-        TextSize = 15,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    }, card)
-
-    statValueLabels[name] = valueLabel
-end
-
-local function updateStats()
-    for name,path in pairs(STAT_PATHS) do
-        local valueLabel = statValueLabels[name]
-        if valueLabel and valueLabel.Parent then
-            valueLabel.Text = readStat(path)
+local function refreshStats()
+    for statName, path in pairs(STAT_PATHS) do
+        local valueObject = statLabels[statName]
+        if valueObject and valueObject.Parent then
+            valueObject.Text = liveStatsEnabled and readStat(path) or "Hidden"
         end
     end
 end
 
--- UI toggles (visual placeholders only)
-local states = {}
-
-local function toggle(name, description)
-    local card = make("Frame", {
-        Size = UDim2.new(1,-8,0,66),
-        BackgroundColor3 = C.card,
-        BorderSizePixel = 0
-    }, body)
-
-    make("UICorner", {CornerRadius = UDim.new(0,8)}, card)
-
-    make("TextLabel", {
-        Position = UDim2.fromOffset(12,7),
-        Size = UDim2.new(1,-95,0,25),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = C.white,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    make("TextLabel", {
-        Position = UDim2.fromOffset(12,32),
-        Size = UDim2.new(1,-95,0,22),
-        BackgroundTransparency = 1,
-        Text = description,
-        TextColor3 = C.muted,
-        Font = Enum.Font.Gotham,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    local button = make("TextButton", {
-        Size = UDim2.fromOffset(55,27),
-        Position = UDim2.new(1,-68,.5,-13),
-        BackgroundColor3 = C.panel,
-        Text = "OFF",
-        TextColor3 = C.muted,
-        Font = Enum.Font.GothamBold,
-        TextSize = 11,
-        BorderSizePixel = 0
-    }, card)
-
-    make("UICorner", {CornerRadius = UDim.new(1,0)}, button)
-    states[name] = false
-
-    button.Activated:Connect(function()
-        states[name] = not states[name]
-        button.BackgroundColor3 = states[name] and C.red or C.panel
-        button.Text = states[name] and "ON" or "OFF"
-        button.TextColor3 = C.white
-    end)
-end
-
--- Pages
-local function homePage()
-    clearBody()
-    statValueLabels = {}
-
-    label("Welcome to RAVIX",18)
-    label("Your AOTR interface framework.",12,C.muted)
-    label("LIVE PLAYER STATS",13,C.red)
-    createStatCard("Level")
-    createStatCard("Gold")
-    createStatCard("Gems")
-    label("Updates automatically • Read-only",11,C.muted)
-    label("Framework status: READY",13,C.green)
-    label("Version: 0.7",12,C.muted)
-    updateStats()
-end
-
-local function farmPage()
-    clearBody()
-    statValueLabels = {}
-    label("FARM SETTINGS",15)
-    toggle("Auto Farm","UI demonstration only")
-    toggle("Auto Collect","UI demonstration only")
-    toggle("Auto Upgrade","UI demonstration only")
-end
-
-local function questPage()
-    clearBody()
-    statValueLabels = {}
-    label("QUEST SETTINGS",15)
-    toggle("Quest Alerts","UI demonstration only")
-    toggle("Quest Tracker","UI demonstration only")
-end
-
-local function settingsPage()
-    clearBody()
-    statValueLabels = {}
-    label("INTERFACE SETTINGS",15)
-    label("Theme: Dark Red / Black",12,C.muted)
-    label("Build: RAVIX 0.7",12,C.muted)
-    label("Responsive layout: Enabled",12,C.green)
-    label("Live stats: Level / Gold / Gems",12,C.muted)
-end
-
-local pages = {
-    Home = homePage,
-    Farm = farmPage,
-    Quests = questPage,
-    Settings = settingsPage
-}
-
-local nav = {}
-
-local function showPage(name)
-    title.Text = string.upper(name)
-    pages[name]()
-    for n,b in pairs(nav) do
-        b.BackgroundColor3 = n == name and C.red or C.card
-    end
-end
-
-for i,name in ipairs({"Home","Farm","Quests","Settings"}) do
-    local b = make("TextButton", {
-        Size = UDim2.new(1,0,0,37),
-        BackgroundColor3 = C.card,
-        Text = name,
-        TextColor3 = C.white,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 12,
+local function addStatCard(statName, description, order)
+    local card = create("Frame", {
+        LayoutOrder = order,
+        Size = UDim2.new(1, -5, 0, 82),
+        BackgroundColor3 = COLORS.raised,
         BorderSizePixel = 0,
-        LayoutOrder = i
-    }, sidebar)
+    }, pageArea)
+    corner(card, 13)
+    stroke(card, COLORS.stroke, 0.5, 1)
 
-    make("UICorner", {CornerRadius = UDim.new(0,7)}, b)
-    nav[name] = b
-    b.Activated:Connect(function()
-        showPage(name)
+    local icon = create("Frame", {
+        Position = UDim2.fromOffset(13, 17),
+        Size = UDim2.fromOffset(46, 46),
+        BackgroundColor3 = COLORS.raised2,
+        BorderSizePixel = 0,
+    }, card)
+    corner(icon, 12)
+    local iconText = text(icon, string.sub(statName, 1, 1), 18, COLORS.red, Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
+    iconText.Size = UDim2.fromScale(1, 1)
+
+    local nameLabel = text(card, statName:upper(), 9, COLORS.muted, Enum.Font.GothamBold)
+    nameLabel.Position = UDim2.fromOffset(72, 13)
+    nameLabel.Size = UDim2.new(1, -88, 0, 17)
+
+    local valueLabel = text(card, "Reading...", 19, COLORS.white, Enum.Font.GothamBold)
+    valueLabel.Position = UDim2.fromOffset(72, 30)
+    valueLabel.Size = UDim2.new(1, -88, 0, 27)
+    valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    statLabels[statName] = valueLabel
+
+    local desc = text(card, description, 9, COLORS.muted, Enum.Font.Gotham)
+    desc.Position = UDim2.fromOffset(72, 57)
+    desc.Size = UDim2.new(1, -88, 0, 15)
+end
+
+local function makeHome()
+    clearPage()
+    addInfoCard("Welcome back", "RAVIX is connected to your local player interface.", COLORS.red)
+
+    local section = text(pageArea, "PLAYER SNAPSHOT", 10, COLORS.red, Enum.Font.GothamBold)
+    section.Size = UDim2.new(1, -5, 0, 18)
+    section.LayoutOrder = 2
+
+    addStatCard("Level", "Current level shown by the game", 3)
+    addStatCard("Gold", "Current gold balance", 4)
+    addStatCard("Gems", "Current gems balance", 5)
+
+    local note = text(pageArea, "Values are read from visible game UI. No remote requests.", 9, COLORS.muted, Enum.Font.Gotham)
+    note.Size = UDim2.new(1, -5, 0, 25)
+    note.LayoutOrder = 6
+    refreshStats()
+end
+
+local function makeFarm()
+    clearPage()
+    addInfoCard("FARM WORKSPACE", "A clean space for future, permitted UI tools.", COLORS.amber)
+    addInfoCard("No automation enabled", "This page currently contains interface placeholders only.", COLORS.amber)
+end
+
+local function makeQuests()
+    clearPage()
+    addInfoCard("QUEST WORKSPACE", "Quest information can be displayed here when visible in-game.", COLORS.amber)
+    addInfoCard("Read-only design", "No quest actions or gameplay inputs are triggered by this page.", COLORS.amber)
+end
+
+local function addSettingRow(titleText, description, initialValue, callback)
+    local row = create("Frame", {
+        Size = UDim2.new(1, -5, 0, 76),
+        BackgroundColor3 = COLORS.raised,
+        BorderSizePixel = 0,
+    }, pageArea)
+    corner(row, 12)
+    stroke(row, COLORS.stroke, 0.55, 1)
+
+    local heading = text(row, titleText, 12, COLORS.white, Enum.Font.GothamBold)
+    heading.Position = UDim2.fromOffset(14, 11)
+    heading.Size = UDim2.new(1, -105, 0, 22)
+    local detail = text(row, description, 9, COLORS.muted, Enum.Font.Gotham)
+    detail.Position = UDim2.fromOffset(14, 36)
+    detail.Size = UDim2.new(1, -105, 0, 24)
+    detail.TextWrapped = true
+
+    local button = create("TextButton", {
+        Position = UDim2.new(1, -78, 0.5, -14),
+        Size = UDim2.fromOffset(64, 28),
+        BackgroundColor3 = initialValue and COLORS.red or COLORS.raised2,
+        Text = initialValue and "ON" or "OFF",
+        TextColor3 = COLORS.white,
+        TextSize = 10,
+        Font = Enum.Font.GothamBold,
+        BorderSizePixel = 0,
+    }, row)
+    corner(button, 9)
+    local value = initialValue
+    button.Activated:Connect(function()
+        value = not value
+        button.Text = value and "ON" or "OFF"
+        button.BackgroundColor3 = value and COLORS.red or COLORS.raised2
+        callback(value)
     end)
 end
 
--- Floating restore icon
-local mini = make("TextButton", {
-    Size = UDim2.fromOffset(44,44),
-    Position = UDim2.new(1,-60,.75,0),
-    BackgroundColor3 = C.panel,
+local function makeSettings()
+    clearPage()
+    addInfoCard("APPEARANCE", "Tune the RAVIX interface to your screen.", COLORS.red)
+    addSettingRow("Live player stats", "Show or hide Level, Gold and Gems values.", liveStatsEnabled, function(value)
+        liveStatsEnabled = value
+        refreshStats()
+    end)
+    addSettingRow("Compact layout", "Use a tighter layout with smaller spacing.", compactMode, function(value)
+        compactMode = value
+        -- Compact mode changes the main window's preferred size; responsive sizing still clamps it.
+        applyLayout()
+    end)
+    addInfoCard("BUILD INFORMATION", "RAVIX V0.9 • Responsive UI rebuild", COLORS.green)
+end
+
+pages.Home = makeHome
+pages.Farm = makeFarm
+pages.Quests = makeQuests
+pages.Settings = makeSettings
+
+local function setPage(name)
+    if not pages[name] then return end
+    activePage = name
+    pageTitle.Text = name == "Home" and "OVERVIEW" or string.upper(name)
+    pageSubtitle.Text = ({
+        Home = "Your player information at a glance.",
+        Farm = "A dedicated workspace for interface tools.",
+        Quests = "Quest information and tracking workspace.",
+        Settings = "Adjust the RAVIX interface.",
+    })[name]
+    pages[name]()
+    for navName, button in pairs(navButtons) do
+        local selected = navName == name
+        button.BackgroundColor3 = selected and COLORS.red or COLORS.raised
+        button.TextColor3 = selected and COLORS.white or COLORS.muted
+    end
+end
+
+for index, name in ipairs({"Home", "Farm", "Quests", "Settings"}) do
+    local button = create("TextButton", {
+        Name = name .. "Button",
+        Size = UDim2.new(1, 0, 0, 39),
+        BackgroundColor3 = COLORS.raised,
+        Text = " " .. name,
+        TextColor3 = COLORS.muted,
+        TextSize = 11,
+        Font = Enum.Font.GothamSemibold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BorderSizePixel = 0,
+        LayoutOrder = index,
+        AutoButtonColor = true,
+    }, navHolder)
+    corner(button, 9)
+    navButtons[name] = button
+    button.Activated:Connect(function() setPage(name) end)
+end
+
+-- Floating restore button, positioned and clamped in the safe area.
+local mini = create("TextButton", {
+    Name = "RestoreButton",
+    AnchorPoint = Vector2.new(0, 0),
+    Position = UDim2.new(1, -72, 1, -72),
+    Size = UDim2.fromOffset(50, 50),
+    BackgroundColor3 = COLORS.surface,
     Text = "R",
-    TextColor3 = C.white,
-    TextSize = 21,
-    Font = Enum.Font.GothamBold,
-    Visible = false,
+    TextColor3 = COLORS.white,
+    TextSize = 22,
+    Font = Enum.Font.GothamBlack,
     BorderSizePixel = 0,
-    AutoButtonColor = true
-}, gui)
+    Visible = false,
+    AutoButtonColor = true,
+}, root)
+corner(mini, 16)
+stroke(mini, COLORS.red, 0.05, 1.6)
 
-make("UICorner", {CornerRadius = UDim.new(1,0)}, mini)
-make("UIStroke", {Color = C.red, Thickness = 1.5}, mini)
+-- Safe-area geometry. IgnoreGuiInset=true means inset is applied once here only.
+local safeLeft, safeTop, safeRight, safeBottom = 8, 8, 1000, 700
+local compactViewport = false
 
--- Keep UI inside the usable viewport. Main uses a centered anchor so
--- UIScale changes cannot push its top-left corner off-screen.
-local function safeBounds()
+applyLayout = function()
     local camera = workspace.CurrentCamera
-    if not camera then return nil end
+    if not camera then return end
     local viewport = camera.ViewportSize
-    local insetTL, insetBR = GuiService:GetGuiInset()
-    local left = math.max(8, insetTL.X + 8)
-    local top = math.max(8, insetTL.Y + 8)
-    local right = math.max(left + 1, viewport.X - insetBR.X - 8)
-    local bottom = math.max(top + 1, viewport.Y - insetBR.Y - 8)
-    return left, top, right, bottom
-end
+    local topInset, bottomInset = GuiService:GetGuiInset()
 
-local function clampPosition(object)
-    local left, top, right, bottom = safeBounds()
-    if not left then return end
-    local size = object.AbsoluteSize
-    local pos = object.AbsolutePosition
-    object.Position = UDim2.fromOffset(
-        math.clamp(pos.X, left, math.max(left, right - size.X)),
-        math.clamp(pos.Y, top, math.max(top, bottom - size.Y))
-    )
-end
+    safeLeft = math.max(10, topInset.X + 8)
+    safeTop = math.max(10, topInset.Y + 8)
+    safeRight = math.max(safeLeft + 1, viewport.X - bottomInset.X - 10)
+    safeBottom = math.max(safeTop + 1, viewport.Y - bottomInset.Y - 10)
 
-local function updateLayout()
-    local left, top, right, bottom = safeBounds()
-    if not left then return end
-    local safeWidth, safeHeight = right-left, bottom-top
-    scale.Scale = math.min(1, safeWidth/556, safeHeight/366)
-    main.AnchorPoint = Vector2.new(.5,.5)
-    main.Position = UDim2.fromOffset((left+right)/2, (top+bottom)/2)
-    if mini.Visible then clampPosition(mini) end
-end
+    local usableWidth = safeRight - safeLeft
+    local usableHeight = safeBottom - safeTop
+    compactViewport = usableWidth < 650 or usableHeight < 430
 
--- Minimize and close
-minimize.Activated:Connect(function()
-    main.Visible = false
-    mini.Visible = true
-    updateLayout()
-end)
+    local preferredWidth = compactMode and 650 or 760
+    local preferredHeight = compactMode and 430 or 500
+    local targetWidth = math.min(preferredWidth, usableWidth)
+    local targetHeight = math.min(preferredHeight, usableHeight)
+    local factor = math.min(1, usableWidth / preferredWidth, usableHeight / preferredHeight)
 
-close.Activated:Connect(function()
-    gui:Destroy()
-end)
+    -- Avoid microscopic scaling: use viewport-sized dimensions instead of repeatedly scaling a fixed frame.
+    mainScale.Scale = 1
+    main.Size = UDim2.fromOffset(math.max(300, targetWidth), math.max(260, targetHeight))
+    main.Position = UDim2.fromOffset((safeLeft + safeRight) / 2, (safeTop + safeBottom) / 2)
 
--- Floating icon drag / tap
-local miniDragging = false
-local miniMoved = false
-local miniStart
-local miniPosition
-
-mini.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        miniDragging = true
-        miniMoved = false
-        miniStart = input.Position
-        miniPosition = mini.Position
-    end
-end)
-
-UIS.InputChanged:Connect(function(input)
-    if not miniDragging then return end
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseMovement then
-        local delta = input.Position-miniStart
-        if delta.Magnitude > 8 then miniMoved = true end
-
-        if miniMoved then
-            mini.Position = UDim2.new(
-                miniPosition.X.Scale,miniPosition.X.Offset+delta.X,
-                miniPosition.Y.Scale,miniPosition.Y.Offset+delta.Y
-            )
-            clampPosition(mini)
+    if compactViewport then
+        -- On narrow/short screens use a top navigation strip and full-width content.
+        sidebar.Position = UDim2.fromOffset(10, 10)
+        sidebar.Size = UDim2.new(1, -20, 0, 48)
+        sideCaption.Visible = false
+        navHolder.Position = UDim2.fromOffset(7, 6)
+        navHolder.Size = UDim2.new(1, -14, 1, -12)
+        navLayout.FillDirection = Enum.FillDirection.Horizontal
+        navLayout.Padding = UDim.new(0, 5)
+        for _, button in pairs(navButtons) do
+            button.Size = UDim2.new(0.25, -4, 1, 0)
+            button.TextXAlignment = Enum.TextXAlignment.Center
+            button.Text = button.Name:gsub("Button", "")
         end
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    if not miniDragging then return end
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        miniDragging = false
-        if not miniMoved then
-            main.Visible = true
-            mini.Visible = false
-            updateLayout()
+        sideFoot.Visible = false
+        content.Position = UDim2.fromOffset(10, 68)
+        content.Size = UDim2.new(1, -20, 1, -78)
+        pageTitle.TextSize = 17
+        pageArea.Position = UDim2.fromOffset(0, 54)
+        pageArea.Size = UDim2.new(1, 0, 1, -54)
+        liveDot.Visible = false
+        liveText.Visible = false
+    else
+        sidebar.Position = UDim2.fromOffset(14, 14)
+        sidebar.Size = UDim2.new(0, 158, 1, -28)
+        sideCaption.Visible = true
+        navHolder.Position = UDim2.fromOffset(9, 43)
+        navHolder.Size = UDim2.new(1, -18, 0, 184)
+        navLayout.FillDirection = Enum.FillDirection.Vertical
+        navLayout.Padding = UDim.new(0, 7)
+        for _, button in pairs(navButtons) do
+            button.Size = UDim2.new(1, 0, 0, 39)
+            button.TextXAlignment = Enum.TextXAlignment.Left
+            button.Text = " " .. button.Name:gsub("Button", "")
         end
+        sideFoot.Visible = true
+        content.Position = UDim2.fromOffset(188, 14)
+        content.Size = UDim2.new(1, -202, 1, -28)
+        pageTitle.TextSize = 21
+        pageArea.Position = UDim2.fromOffset(0, 62)
+        pageArea.Size = UDim2.new(1, 0, 1, -62)
+        liveDot.Visible = true
+        liveText.Visible = true
     end
-end)
 
--- Main window dragging
-local dragging = false
-local dragStart
-local startPos
-
-header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = main.Position
-    end
-end)
-
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
-        local delta = input.Position-dragStart
-        main.Position = UDim2.new(
-            startPos.X.Scale,startPos.X.Offset+delta.X,
-            startPos.Y.Scale,startPos.Y.Offset+delta.Y
-        )
-        clampPosition(main)
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
-
--- Watch screen size changes
-local cameraConnection
-
-local function bindCamera()
-    if cameraConnection then cameraConnection:Disconnect() end
-    local camera = workspace.CurrentCamera
-    if camera then
-        updateLayout()
-        cameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLayout)
-    end
-end
-
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera)
-
--- Refresh only the displayed live stats; no remotes or gameplay actions.
-task.spawn(function()
-    while gui.Parent do
-        updateStats()
-        task.wait(1)
-    end
-end)
-
-bindCamera()
-showPage("Home")
-
-print("[RAVIX] V0.8 loaded")
+    -- If the screen is
